@@ -12,6 +12,8 @@ Small practice websites for Louis. Each one lives in its own folder and is serve
 - `questions.js` is the question bank, one section per teacher topic. Most items come straight from Louis's notebook; the generators mix them into 12 random questions per quiz.
 - Scores are saved in the browser first (works offline), then synced to a Google Sheet so every device sees the same progress. See **Score sync** below.
 - A topic is **mastered** after three scores of 80%+ (10/12). Readiness = stars earned / 21.
+- **Players:** each device can hold several players ("Who's practising?"). Each player has a player code
+  (Louis's is `louis`) to open the same scores on another device. Data saved before profiles existed belongs to Louis.
 
 Preview locally: `python3 -m http.server` from this folder, then open http://localhost:8000/english-test/.
 
@@ -23,14 +25,18 @@ Because `antoinedesir.github.io` uses the custom domain `antoinedesir.com`, this
 
 ## Score sync (across devices)
 
-Scores go to a Google Sheet through a small Google Apps Script. It's free, needs no other account, and you can read the scores in the Sheet.
+Scores go to a Google Sheet through a small Google Apps Script: one row per result, with the player's name.
 
-1. Create a Google Sheet → **Extensions → Apps Script** → paste [`english-test/sync/apps-script.gs`](english-test/sync/apps-script.gs) → save.
+1. Create a Google Sheet → **Extensions → Apps Script** (open it *from the Sheet*) → paste [`english-test/sync/apps-script.gs`](english-test/sync/apps-script.gs) → save.
 2. **Project Settings → Script properties** → add `FAMILY_CODE` = a code of your choice.
-3. **Deploy → New deployment → Web app**, Execute as *Me*, access *Anyone* → copy the `/exec` URL.
-4. Put the URL in [`english-test/config.js`](english-test/config.js), commit and push.
-5. On each device: open the site → **Progress** → enter the family code once.
+3. **Deploy → New deployment → Web app**: Execute as *Me*, Who has access **Anyone** (not "Anyone with Google account").
+4. Put the `/exec` URL in [`english-test/config.js`](english-test/config.js), commit and push.
+5. On each device: **Progress** → enter the family code once. Or send the **invite link** (Progress → "Copy invite link for friends"), which connects the device automatically.
 
-The URL is public but useless without the family code, and the code is never stored in the repo.
-Each result has a unique id, so nothing gets counted twice. Results made offline upload when the connection comes back.
-To reset scores, delete the rows in the Sheet.
+**Check:** open `<exec URL>?code=test` in a private window. You should see `{"ok":false,"error":"code"}`.
+A Google sign-in or "Access denied" page means step 3 is wrong.
+
+**After changing the script:** Deploy → Manage deployments → ✏️ → Version: *New version* → Deploy. Saving alone doesn't update the live app.
+
+Friends only download their own players' scores. Anyone with the invite link can add rows to the Sheet, so share it only with families you know.
+To reset someone's scores, delete their rows in the Sheet.

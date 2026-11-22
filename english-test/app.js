@@ -10,30 +10,59 @@
   const STARS_TO_MASTER = 3; // three high scores = topic mastered
   const KEY = 'louis-english-2026-11';
 
-  /* ---------- storage ---------- */
-  // Every record has an id (for de-duplication across devices) and a `synced` flag.
+  /* ---------- storage ----------
+     db = { profiles: [{id, name}], current: id, sessions: [...], stories: [...] }
+     Every record has an id (de-duplication across devices), p (player id) and a `synced` flag.
+     The storage key is unchanged from the single-player version so no data is lost. */
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const LEGACY_PLAYER = { id: 'louis', name: 'Louis' };
   const load = () => {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     d = d || {};
     d.sessions = d.sessions || []; d.stories = d.stories || [];
     [...d.sessions, ...d.stories].forEach((r) => { if (!r.id) r.id = newId(); });
+    if (!Array.isArray(d.profiles)) {
+      // Upgrade from the single-player version: everything already saved here is Louis's.
+      const legacy = d.sessions.length + d.stories.length > 0;
+      d.profiles = legacy ? [{ ...LEGACY_PLAYER }] : [];
+      d.current = legacy ? LEGACY_PLAYER.id : null;
+    }
+    [...d.sessions, ...d.stories].forEach((r) => { if (!r.p) r.p = LEGACY_PLAYER.id; });
+    if (!d.profiles.some((p) => p.id === d.current)) d.current = d.profiles[0] ? d.profiles[0].id : null;
     return d;
   };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} };
   let db = load();
+  save(db);
+
+  /* ---------- players ---------- */
+  const me = () => db.profiles.find((p) => p.id === db.current) || null;
+  const nameOf = (id) => (db.profiles.find((p) => p.id === id) || { name: id }).name;
+  const mySessions = () => db.sessions.filter((r) => r.p === db.current);
+  const myStories = () => db.stories.filter((r) => r.p === db.current);
+  const slug = (name) => name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '').slice(0, 12) || 'player';
+  const playerCode = (name) => `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`;
+  function addProfile(id, name) {
+    if (!db.profiles.some((p) => p.id === id)) db.profiles.push({ id, name });
+    db.current = id;
+    save(db);
+  }
 
   /* ---------- cross-device sync (see sync.js / sync/apps-script.gs) ---------- */
-  const SYNC_LABEL = { none: '', off: 'Not synced · connect', pending: 'Syncing…', ok: 'Synced', offline: 'Offline · will sync later', bad: 'Sync: wrong family code' };
+  const SYNC_LABEL = { none: '', off: 'Not synced · connect', pending: 'Syncing…', ok: 'Synced', offline: 'Can’t reach sync · will retry', bad: 'Sync: wrong family code' };
   let syncState = !Sync.configured ? 'none' : Sync.enabled() ? 'pending' : 'off';
-  let lastSync = null, syncing = null;
+  let lastSync = null, syncing = null, syncAgain = false;
   function setSync(s) {
     syncState = s;
     const el = document.getElementById('sync');
     if (el) { el.textContent = SYNC_LABEL[s]; el.dataset.state = s; }
   }
   function merge(remote) {
+    Object.entries(remote.names || {}).forEach(([id, name]) => {
+      const p = db.profiles.find((x) => x.id === id);
+      if (p && p.name === id) p.name = name; // fill in names for players added by code
+    });
     ['sessions', 'stories'].forEach((k) => {
       const byId = new Map(db[k].map((r) => [r.id, r]));
       (remote[k] || []).forEach((r) => {
@@ -45,13 +74,13 @@
   }
   function syncNow() {
     if (!Sync.enabled()) return Promise.resolve();
-    if (syncing) return syncing;
+    if (syncing) { syncAgain = true; return syncing; } // run once more when the current sync ends
     setSync('pending');
     syncing = (async () => {
       try {
         const out = [
-          ...db.sessions.filter((r) => !r.synced).map((r) => ({ kind: 'session', ...r, title: titleOf(r.t) })),
-          ...db.stories.filter((r) => !r.synced).map((r) => ({ kind: 'story', ...r })),
+          ...db.sessions.filter((r) => !r.synced).map((r) => ({ kind: 'session', ...r, title: titleOf(r.t), pname: nameOf(r.p) })),
+          ...db.stories.filter((r) => !r.synced).map((r) => ({ kind: 'story', ...r, pname: nameOf(r.p) })),
         ];
         if (out.length) {
           const ok = new Set((await Sync.push(out)).saved);
@@ -59,18 +88,20 @@
           save(db);
         }
         const before = db.sessions.length + db.stories.length;
-        merge(await Sync.pull());
+        if (db.profiles.length) merge(await Sync.pull(db.profiles.map((p) => p.id)));
         save(db);
         lastSync = Date.now();
         setSync('ok');
-        // refresh the screen if new scores arrived and Louis isn't in the middle of something
-        if (db.sessions.length + db.stories.length !== before && !quiz && ['', '#/', '#/progress'].includes(location.hash)) route();
+        // refresh the screen if new scores arrived and nobody is in the middle of something
+        if (db.sessions.length + db.stories.length !== before && !quiz && ['', '#/', '#/progress', '#/players'].includes(location.hash)) route();
       } catch (e) {
         setSync(e.code === 'code' ? 'bad' : 'offline');
-      } finally {
-        syncing = null;
       }
-    })();
+    })().finally(() => {
+      // runs after `syncing` is assigned, even when there was nothing to send or fetch
+      syncing = null;
+      if (syncAgain) { syncAgain = false; syncNow(); }
+    });
     return syncing;
   }
 
@@ -79,7 +110,7 @@
   const MOCK = { id: 'mock', title: 'Mock test', tag: 'all', blurb: 'A bit of everything, like the real test' };
   const titleOf = (id) => (id === 'mock' ? MOCK : topicById[id] || { title: id }).title;
 
-  const sessionsFor = (id) => db.sessions.filter((s) => s.t === id);
+  const sessionsFor = (id) => mySessions().filter((s) => s.t === id);
   const pct = (s) => Math.round((100 * s.s) / s.n);
   const starsFor = (id) => Math.min(STARS_TO_MASTER, sessionsFor(id).filter((s) => s.s / s.n >= PASS).length);
   const bestFor = (id) => { const ss = sessionsFor(id); return ss.length ? Math.max(...ss.map(pct)) : null; };
@@ -88,7 +119,7 @@
 
   const dayKey = (d) => { d = new Date(d); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
   function dayStreak() {
-    const days = new Set(db.sessions.map((s) => dayKey(s.d)).concat(db.stories.map((s) => dayKey(s.d))));
+    const days = new Set(mySessions().map((s) => dayKey(s.d)).concat(myStories().map((s) => dayKey(s.d))));
     let d = new Date(), n = 0;
     if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
     while (days.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
@@ -127,11 +158,12 @@
     const msg = r === 100 ? 'Ready for the test. Brilliant work!' :
       r >= 70 ? 'Nearly there. Keep going!' :
       r >= 30 ? 'Good progress. Keep practising!' :
-      db.sessions.length ? 'Great start!' : 'Pick a topic to begin.';
+      mySessions().length ? 'Great start!' : 'Pick a topic to begin.';
+    const stories = myStories().length;
     app.innerHTML = `
       <header class="mast">
-        <p class="eyebrow">English test · November 2026</p>
-        <h1>Hi Louis!</h1>
+        <p class="eyebrow">English test · November 2026 <a class="switch" href="#/players">${db.profiles.length > 1 ? 'Switch player' : 'Players'}</a></p>
+        <h1>Hi ${esc(me().name)}!</h1>
         <p class="lede">Practise each topic. Score <b>${Math.ceil(PASS * N_QUESTIONS)}/${N_QUESTIONS}</b> or more three times to earn ${starRow(3)} and master it.</p>
       </header>
 
@@ -167,7 +199,7 @@
           <span class="tag">write</span>
           <span class="card-title">Story time</span>
           <span class="card-blurb">Get an idea and write 5–10 sentences.</span>
-          <span class="card-foot"><span class="muted">${db.stories.length ? `${db.stories.length} stor${db.stories.length > 1 ? 'ies' : 'y'} written` : 'no stories yet'}</span></span>
+          <span class="card-foot"><span class="muted">${stories ? `${stories} stor${stories > 1 ? 'ies' : 'y'} written` : 'no stories yet'}</span></span>
         </a>
       </div>`;
   }
@@ -307,7 +339,7 @@
   function finish() {
     const { id, score, qs, wrong, bestRun } = quiz;
     const before = id === 'mock' ? 0 : starsFor(id);
-    db.sessions.push({ id: newId(), t: id, s: score, n: qs.length, d: Date.now() });
+    db.sessions.push({ id: newId(), p: db.current, t: id, s: score, n: qs.length, d: Date.now() });
     save(db);
     syncNow();
     const after = id === 'mock' ? 0 : starsFor(id);
@@ -359,15 +391,16 @@
         <td class="num">${avg === null ? '—' : avg + '%'}</td>
         <td class="sparkcell">${spark(t.id)}</td></tr>`;
     }).join('');
-    const recent = db.sessions.slice(-25).reverse();
+    const recent = mySessions().slice(-25).reverse();
+    const nQ = mySessions().length, nS = myStories().length;
     const fmt = (d) => new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     app.innerHTML = `
       <a class="back" href="#/">← Home</a>
-      <header class="mast small"><p class="eyebrow">Progress</p><h1>How it’s going</h1></header>
+      <header class="mast small"><p class="eyebrow">Progress · ${esc(me().name)} <a class="switch" href="#/players">Switch player</a></p><h1>How it’s going</h1></header>
       <section class="ready">
         ${ring(readiness())}
         <div><p class="ready-title">Test readiness</p>
-        <p class="ready-msg">${mastered()}/${topics.length} topics mastered · ${db.sessions.length} quiz${db.sessions.length === 1 ? '' : 'zes'} · ${db.stories.length} stor${db.stories.length === 1 ? 'y' : 'ies'}</p>
+        <p class="ready-msg">${mastered()}/${topics.length} topics mastered · ${nQ} quiz${nQ === 1 ? '' : 'zes'} · ${nS} stor${nS === 1 ? 'y' : 'ies'}</p>
         <p class="ready-meta muted">Readiness = stars earned ÷ ${topics.length * STARS_TO_MASTER}. A star = a score of ${PASS * 100}% or more (max ${STARS_TO_MASTER} per topic).</p></div>
       </section>
       <div class="table-wrap"><table class="ptable">
@@ -381,9 +414,85 @@
     document.getElementById('export').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }));
-      a.download = `louis-english-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+      a.download = `english-practice-${new Date().toISOString().slice(0, 10)}.json`; a.click();
     };
     bindSyncPanel();
+  }
+
+  /* ======================================================================
+     PLAYERS (profiles)
+     ====================================================================== */
+  function players() {
+    const canSync = Sync.enabled();
+    app.innerHTML = `
+      ${db.profiles.length ? '<a class="back" href="#/">← Home</a>' : ''}
+      <header class="mast small"><p class="eyebrow">English test · November 2026</p><h1>Who’s practising?</h1>
+      ${db.profiles.length ? '' : '<p class="lede">Add your name to start. Your scores are saved under your name.</p>'}</header>
+      ${db.profiles.length ? `<div class="players">${db.profiles.map((p) => {
+        const cur = p.id === db.current;
+        const ss = db.sessions.filter((r) => r.p === p.id);
+        return `<button class="player ${cur ? 'cur' : ''}" data-id="${esc(p.id)}">
+          <span class="avatar">${esc(p.name.charAt(0).toUpperCase())}</span>
+          <span class="player-name">${esc(p.name)}</span>
+          <span class="muted">${ss.length ? `${ss.length} quiz${ss.length === 1 ? '' : 'zes'}` : 'new'}</span>
+        </button>`; }).join('')}</div>` : ''}
+      <form class="newplayer" id="newp" autocomplete="off">
+        <p class="ready-title">${db.profiles.length ? 'New player' : 'Your name'}</p>
+        <div class="answer"><input id="pname" type="text" maxlength="20" placeholder="First name" autocapitalize="words" spellcheck="false">
+        <button class="btn primary" type="submit">${db.profiles.length ? 'Add' : 'Start'}</button></div>
+      </form>
+      <details class="rules">
+        <summary>Already practised on another device?</summary>
+        <div class="rules-body">
+          ${canSync ? `<p>Type your <b>player code</b>. You can find it on the Progress page of your other device.</p>
+          <form id="byc" class="answer" autocomplete="off"><input id="pcode" type="text" placeholder="e.g. emma-k3f9" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="btn" type="submit">Find my scores</button></form><p class="sync-msg" id="bycmsg"></p>`
+          : `<p>Scores can only be shared between devices when this device is connected. Ask a grown-up for the invite link, or enter the family code on the Progress page.</p>`}
+        </div>
+      </details>
+      ${db.profiles.length ? `<div class="danger"><button class="btn ghost" id="remove">Remove ${esc(me().name)} from this device</button></div>` : ''}`;
+
+    app.querySelectorAll('.player').forEach((b) => (b.onclick = () => { db.current = b.dataset.id; save(db); go('#/'); }));
+    document.getElementById('newp').onsubmit = (e) => {
+      e.preventDefault();
+      const name = document.getElementById('pname').value.trim().replace(/\s+/g, ' ').slice(0, 20);
+      if (!name) return;
+      const twin = db.profiles.find((p) => p.name.toLowerCase() === name.toLowerCase());
+      if (twin && !confirm(`There is already a player called ${twin.name} on this device. Add another one?`)) return;
+      addProfile(playerCode(name), name);
+      syncNow();
+      go('#/');
+    };
+    const byc = document.getElementById('byc');
+    if (byc) byc.onsubmit = async (e) => {
+      e.preventDefault();
+      const code = document.getElementById('pcode').value.trim().toLowerCase();
+      const msg = document.getElementById('bycmsg');
+      if (!code) return;
+      msg.textContent = 'Looking…';
+      try {
+        const res = await Sync.pull([code]);
+        if (!res.sessions.length && !res.stories.length) { msg.textContent = 'No scores found for that code. Check the spelling.'; return; }
+        addProfile(code, (res.names || {})[code] || code);
+        merge(res); save(db);
+        go('#/');
+      } catch (err) {
+        msg.textContent = err.code === 'code' ? 'This device’s family code isn’t right.' : 'Couldn’t reach the server. Try again later.';
+      }
+    };
+    const rm = document.getElementById('remove');
+    if (rm) rm.onclick = () => {
+      const p = me();
+      const unsynced = db.sessions.concat(db.stories).filter((r) => r.p === p.id && !r.synced).length;
+      const warn = unsynced ? `\n\nWarning: ${unsynced} result${unsynced > 1 ? 's have' : ' has'} not been uploaded yet and will be lost.` : canSync ? '\n\nTheir scores stay saved online (player code: ' + p.id + ').' : '\n\nTheir scores on this device will be deleted.';
+      if (!confirm(`Remove ${p.name} from this device?${warn}`)) return;
+      db.profiles = db.profiles.filter((x) => x.id !== p.id);
+      db.sessions = db.sessions.filter((r) => r.p !== p.id);
+      db.stories = db.stories.filter((r) => r.p !== p.id);
+      db.current = db.profiles[0] ? db.profiles[0].id : null;
+      save(db);
+      players();
+    };
   }
 
   function syncPanel() {
@@ -400,7 +509,9 @@
     return `
       <p class="muted">This device is connected. ${syncState === 'ok' && when ? `Last synced at ${when}.` : SYNC_LABEL[syncState] + '.'}${pending ? ` ${pending} result${pending > 1 ? 's' : ''} waiting to upload.` : ''}
       To reset scores, delete the rows in the Google Sheet.</p>
-      <div class="danger" style="margin-top:.6rem"><button class="btn ghost" id="syncnow">Sync now</button><button class="btn ghost" id="disconnect">Disconnect this device</button></div>`;
+      <p class="codebox">${esc(me().name)}’s player code: <b>${esc(me().id)}</b><span class="muted">Type it on another device (Players → Already practised on another device?) to see the same scores.</span></p>
+      <div class="danger" style="margin-top:.6rem"><button class="btn ghost" id="invite">Copy invite link for friends</button><button class="btn ghost" id="syncnow">Sync now</button><button class="btn ghost" id="disconnect">Disconnect this device</button></div>
+      <p class="sync-msg" id="invmsg"></p>`;
   }
 
   function bindSyncPanel() {
@@ -412,13 +523,20 @@
       if (!code) return;
       msg.textContent = 'Checking…';
       try {
-        await Sync.pull(code);
+        await Sync.pull([], code);
         Sync.setCode(code);
         await syncNow();
         progress();
       } catch (err) {
         msg.textContent = err.code === 'code' ? 'That code isn’t right.' : 'Couldn’t reach the server. Check the internet connection.';
       }
+    };
+    const inv = document.getElementById('invite');
+    if (inv) inv.onclick = async () => {
+      const link = `${location.origin}${location.pathname}#join=${encodeURIComponent(Sync.code())}`;
+      const msg = document.getElementById('invmsg');
+      try { await navigator.clipboard.writeText(link); msg.textContent = 'Link copied! Friends who open it can add their name, and their scores will be saved online.'; }
+      catch (e) { msg.innerHTML = `Copy this link: <code>${esc(link)}</code>`; }
     };
     const now = document.getElementById('syncnow');
     if (now) now.onclick = () => syncNow().then(progress);
@@ -432,8 +550,8 @@
   /* ======================================================================
      WRITING
      ====================================================================== */
-  const DRAFT = KEY + '-draft';
   function writing() {
+    const DRAFT = `${KEY}-draft-${db.current}`;
     let draft = {};
     try { draft = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch (e) {}
     if (!draft.prompt) draft.prompt = Q.pick(Q.PROMPTS);
@@ -476,13 +594,13 @@
       draft.prompt = p; document.getElementById('prompt').textContent = p; persist();
     };
     document.getElementById('done').onclick = () => {
-      db.stories.push({ id: newId(), d: Date.now(), prompt: draft.prompt, words: ta.value.trim().split(/\s+/).filter(Boolean).length });
+      db.stories.push({ id: newId(), p: db.current, d: Date.now(), prompt: draft.prompt, words: ta.value.trim().split(/\s+/).filter(Boolean).length });
       save(db);
       syncNow();
       try { localStorage.removeItem(DRAFT); } catch (e) {}
       confetti();
       app.innerHTML = `<section class="result"><p class="eyebrow">Story time</p><h1>Brilliant writing!</h1>
-        <p class="muted">That’s ${db.stories.length} stor${db.stories.length > 1 ? 'ies' : 'y'} so far. Ask someone to read it with you.</p>
+        <p class="muted">That’s ${myStories().length} stor${myStories().length > 1 ? 'ies' : 'y'} so far. Ask someone to read it with you.</p>
         <div class="actions"><button class="btn primary" id="more">Write another</button><a class="btn" href="#/">Home</a></div></section>`;
       document.getElementById('more').onclick = writing;
     };
@@ -516,12 +634,13 @@
   function route() {
     const [, view, id] = (location.hash || '#/').split('/');
     window.scrollTo({ top: 0 });
-    if (view === 'topic') intro(id);
+    document.title = 'English practice';
+    if (view === 'players' || !me()) players();
+    else if (view === 'topic') intro(id);
     else if (view === 'quiz') startQuiz(id);
     else if (view === 'progress') progress();
     else if (view === 'writing') writing();
     else home();
-    document.title = 'Louis · English practice';
   }
   addEventListener('hashchange', route);
 
@@ -539,6 +658,13 @@
     document.documentElement.dataset.theme = t;
     try { localStorage.setItem('theme', t); } catch (e) {}
   };
+
+  // Invite link: #join=<family code> connects this device, then asks for the player's name.
+  if (location.hash.startsWith('#join=') && Sync.configured) {
+    Sync.setCode(decodeURIComponent(location.hash.slice(6)));
+    syncState = 'pending';
+    history.replaceState(null, '', location.pathname + '#/players');
+  }
 
   route();
   setSync(syncState);

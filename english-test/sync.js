@@ -11,9 +11,12 @@ const Sync = (() => {
   async function call(method, payload) {
     const code = payload.code || get(CODE_KEY);
     const res = method === 'GET'
-      ? await fetch(`${URL_}?code=${encodeURIComponent(code)}&_=${Date.now()}`)
-      : await fetch(URL_, { method: 'POST', body: JSON.stringify({ ...payload, code }) });
-    const data = await res.json();
+      ? await fetch(`${URL_}?code=${encodeURIComponent(code)}&profiles=${encodeURIComponent((payload.profiles || []).join(','))}&_=${Date.now()}`)
+      : await fetch(URL_, { method: 'POST', body: JSON.stringify({ records: payload.records, code }) });
+    let data;
+    try { data = await res.json(); }
+    catch (e) { const err = new Error('not json'); err.code = 'access'; throw err; } // Google sign-in / access denied page
+    if (!res.ok && !data) throw new Error('http ' + res.status);
     if (!data.ok) { const err = new Error(data.error || 'failed'); err.code = data.error; throw err; }
     return data;
   }
@@ -23,7 +26,7 @@ const Sync = (() => {
     enabled: () => !!URL_ && !!get(CODE_KEY),
     code: () => get(CODE_KEY),
     setCode: (c) => set(CODE_KEY, c),
-    pull: (code) => call('GET', { code }),
+    pull: (profiles, code) => call('GET', { profiles, code }),
     push: (records) => call('POST', { records }),
   };
 })();
