@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Grammaire · Louis</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <a class="back" href="../">← Tous les tests</a>
+    <header class="mast">
+      <p class="eyebrow">Français · Décembre 2026</p>
+      <h1>Grammaire</h1>
+      <p class="intro">Trois entraînements, comme les trois parties de ton test.</p>
+    </header>
+
+    <section id="home" aria-label="Choisir un entraînement">
+      <div class="menu">
+        <button class="card" type="button" data-game="nature">
+          <span class="num">1</span>
+          <span class="card-title">La nature des mots</span>
+          <span class="card-text">Nom, verbe, adjectif, article ou déterminant ? 15 mots à chaque partie.</span>
+          <span class="best" id="best-nature"></span>
+        </button>
+        <button class="card" type="button" data-game="phrase">
+          <span class="num">2</span>
+          <span class="card-title">Verbe, sujet, complément</span>
+          <span class="card-text">Colorie le verbe conjugué, le sujet et les compléments déplaçables. 8 phrases.</span>
+          <span class="best" id="best-phrase"></span>
+        </button>
+        <button class="card" type="button" data-game="genre">
+          <span class="num">3</span>
+          <span class="card-title">Genre et nombre</span>
+          <span class="card-text">Glisse chaque groupe nominal dans la bonne case du tableau. 12 groupes.</span>
+          <span class="best" id="best-genre"></span>
+        </button>
+      </div>
+
+      <details class="lesson">
+        <summary>Rappel de la leçon</summary>
+        <div class="lesson-body">
+          <h3 class="group">Les déterminants</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th></th><th>Masculin singulier</th><th>Féminin singulier</th><th>Pluriel</th></tr></thead>
+              <tbody>
+                <tr><th>Article indéfini</th><td>un</td><td>une</td><td>des</td></tr>
+                <tr><th>Article défini</th><td>le, l’, au (à + le), du (de + le)</td><td>la, l’</td><td>les, aux (à + les), des (de + les)</td></tr>
+                <tr><th>Déterminant démonstratif</th><td>ce, cet</td><td>cette</td><td>ces</td></tr>
+                <tr><th>Déterminant possessif</th><td>mon, ton, son, notre, votre, leur</td><td>ma, ta, sa, son, notre, votre, leur</td><td>mes, tes, ses, nos, vos, leurs</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3 class="group">Le groupe nominal</h3>
+          <ul>
+            <li>Le <strong>nom</strong> est le mot principal du groupe nominal. Il a un genre (masculin, féminin) et un nombre (singulier, pluriel).</li>
+            <li>L’<strong>adjectif</strong> donne une précision sur le nom et s’accorde avec lui : des baskets <em>démodées</em>.</li>
+            <li>Avec un complément du nom (<em>la baguette <u>de la fillette</u></em>), c’est le <strong>nom principal</strong> qui donne le genre et le nombre : <em>la baguette</em> → féminin singulier.</li>
+          </ul>
+          <h3 class="group">Dans la phrase</h3>
+          <ul>
+            <li><strong class="ink-V">Verbe conjugué</strong> : change le temps de la phrase (hier…, demain…). Le mot qui change, c’est le verbe.</li>
+            <li><strong class="ink-S">Sujet</strong> : pose la question « Qui est-ce qui… ? » ou encadre-le avec « C’est… qui ».</li>
+            <li><strong class="ink-C">Complément déplaçable</strong> : on peut le déplacer ou le supprimer, et la phrase reste correcte.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <section id="play" hidden aria-labelledby="play-heading">
+      <button id="quit" class="back as-button" type="button">← Les trois entraînements</button>
+      <div class="quiz-head">
+        <div>
+          <p class="eyebrow" id="round"></p>
+          <h2 id="play-heading"></h2>
+        </div>
+        <p class="score">Score <strong id="score">0</strong></p>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+      <div id="stage"></div>
+      <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <button id="check" class="button primary" type="button" hidden>Vérifier</button>
+        <button id="next" class="button primary" type="button" hidden>Suite →</button>
+      </div>
+      <div id="finished" hidden>
+        <p id="final-score" class="final-score"></p>
+        <p id="best" class="help"></p>
+        <div class="actions">
+          <button id="retry-mistakes" class="button primary" type="button" hidden>Revoir mes erreurs</button>
+          <button id="restart" class="button subtle" type="button">Rejouer</button>
+          <button id="to-home" class="button subtle" type="button">Changer d’entraînement</button>
+        </div>
+      </div>
+    </section>
+    <p class="source-note">D’après la fiche de dictée CM2 et le cahier de Louis (groupe nominal, déterminants).</p>
+  </main>
+</body>
+</html>

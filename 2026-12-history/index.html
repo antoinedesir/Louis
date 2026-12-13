@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Le temps de la République · Louis</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <a class="back" href="../">← Tous les tests</a>
+    <header class="mast">
+      <p class="eyebrow">Histoire · Décembre 2026</p>
+      <h1>Le temps de la République</h1>
+      <p class="intro">Apprends les dates de ta fiche, puis retrouve-les sans regarder.</p>
+    </header>
+
+    <nav class="tabs" aria-label="Mode de travail">
+      <button id="study-tab" class="tab active" type="button" aria-current="page">Réviser les dates</button>
+      <button id="quiz-tab" class="tab" type="button">Faire le test</button>
+    </nav>
+
+    <section id="study" aria-labelledby="study-heading">
+      <h2 id="study-heading">Dates à retenir</h2>
+      <p class="help">Essaie de répondre avant d’ouvrir chaque carte. Les dates sont reprises de ta leçon.</p>
+      <div id="cards" class="cards"></div>
+      <button id="start" class="button primary" type="button">Je suis prêt · commencer le test →</button>
+    </section>
+
+    <section id="quiz" hidden aria-labelledby="quiz-heading">
+      <div class="quiz-head">
+        <div>
+          <p class="eyebrow" id="round">Question 1</p>
+          <h2 id="quiz-heading">À toi de jouer</h2>
+        </div>
+        <p class="score">Score <strong id="score">0 / 0</strong></p>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+      <div id="question-area">
+        <p id="question" class="question"></p>
+        <form id="answer-form" class="answer-form">
+          <label for="answer">Quelle date ?</label>
+          <div class="answer-row">
+            <input id="answer" autocomplete="off" inputmode="text" spellcheck="false" placeholder="Ex. 1792 ou 1881-1882">
+            <button class="button primary" type="submit">Vérifier</button>
+          </div>
+        </form>
+        <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button id="reveal" class="button subtle" type="button">Voir la réponse</button>
+          <button id="next" class="button primary" type="button" hidden>Question suivante →</button>
+        </div>
+      </div>
+      <div id="finished" hidden>
+        <p id="final-score" class="final-score"></p>
+        <p id="best" class="help"></p>
+        <div class="actions">
+          <button id="retry-mistakes" class="button primary" type="button" hidden>Revoir mes erreurs</button>
+          <button id="restart" class="button subtle" type="button">Recommencer le test</button>
+        </div>
+      </div>
+    </section>
+    <p class="source-note">D’après la fiche « Le temps de la République » de Louis.</p>
+  </main>
+</body>
+</html>
